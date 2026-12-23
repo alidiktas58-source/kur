@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8">
+<title>TCMB Döviz Kurları</title>
+<style>body{font-family:Arial;margin:24px}table{border-collapse:collapse}th,td{padding:6px 12px;border-bottom:1px solid #ddd;text-align:left}td.n{text-align:right}</style></head>
+<body><h1>T.C. Merkez Bankası Döviz Kurları</h1><p id="t">Yükleniyor…</p><table id="k"></table>
+<script>
+fetch('today.xml',{cache:'no-store'}).then(r=>r.text()).then(x=>{
+ let d=new DOMParser().parseFromString(x,'application/xml'),root=d.querySelector('Tarih_Date');
+ document.getElementById('t').textContent='Tarih: '+root.getAttribute('Tarih')+' · Bülten: '+root.getAttribute('Bulten_No');
+ let g=(c,t)=>(c.querySelector(t)?.textContent||'').trim();
+ document.getElementById('k').innerHTML='<tr><th>Kod</th><th>Döviz</th><th>Birim</th><th>Döviz Alış</th><th>Döviz Satış</th><th>Efektif Alış</th><th>Efektif Satış</th></tr>'+
+ [...d.querySelectorAll('Currency')].map(c=>'<tr><td>'+c.getAttribute('CurrencyCode')+'</td><td>'+g(c,'Isim')+'</td><td class=n>'+g(c,'Unit')+'</td>'+['ForexBuying','ForexSelling','BanknoteBuying','BanknoteSelling'].map(k=>'<td class=n>'+g(c,k)+'</td>').join('')+'</tr>').join('');
+}).catch(e=>document.getElementById('t').textContent='Kur dosyası okunamadı: '+e);
+</script></body></html>
