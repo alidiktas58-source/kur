@@ -1,0 +1,51 @@
+name: Geçmiş kurları doldur
+
+on:
+  workflow_dispatch:
+    inputs:
+      baslangic:
+        description: 'Başlangıç tarihi (YYYY-AA-GG)'
+        required: true
+        default: '2025-01-01'
+      bitis:
+        description: 'Bitiş tarihi (boş bırakırsanız bugün)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  doldur:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: TCMB arşivinden günleri indir
+        env:
+          BASL: ${{ github.event.inputs.baslangic }}
+          BITIS: ${{ github.event.inputs.bitis }}
+        run: |
+          mkdir -p docs/arsiv
+          d=$(date -d "$BASL" +%F)
+          if [ -z "$BITIS" ]; then e=$(date -u +%F); else e=$(date -d "$BITIS" +%F); fi
+          while [ "$(date -d "$d" +%s)" -le "$(date -d "$e" +%s)" ]; do
+            y=${d:0:4}; m=${d:5:2}; g=${d:8:2}
+            f="docs/arsiv/$d.xml"
+            if [ ! -s "$f" ]; then
+              if curl -fsS --retry 2 -o /tmp/g.xml "https://www.tcmb.gov.tr/kurlar/$y$m/$g$m$y.xml" 2>/dev/null && grep -q "Tarih_Date" /tmp/g.xml; then
+                cp /tmp/g.xml "$f"; echo "$d tamam"
+              else
+                echo "$d yok (tatil/hafta sonu)"
+              fi
+            fi
+            d=$(date -d "$d + 1 day" +%F)
+            sleep 0.2
+          done
+      - name: Kaydet
+        run: |
+          git config user.name "kur-bot"
+          git config user.email "kur-bot@users.noreply.github.com"
+          git add docs
+          git diff --cached --quiet || git commit -m "Geçmiş kurlar dolduruldu"
+          git push
