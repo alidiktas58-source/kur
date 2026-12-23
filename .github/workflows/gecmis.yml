@@ -18,7 +18,7 @@ permissions:
 jobs:
   doldur:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - name: TCMB arşivinden günleri indir
@@ -27,25 +27,33 @@ jobs:
           BITIS: ${{ github.event.inputs.bitis }}
         run: |
           mkdir -p docs/arsiv
+          git config user.name "kur-bot"
+          git config user.email "kur-bot@users.noreply.github.com"
+          kaydet() {
+            git add docs
+            git diff --cached --quiet && return 0
+            git commit -q -m "Geçmiş kurlar $1"
+            for i in 1 2 3 4 5 6; do
+              git pull --rebase -q && git push -q && return 0
+              sleep $((RANDOM % 10 + 3))
+            done
+            return 1
+          }
           d=$(date -d "$BASL" +%F)
           if [ -z "$BITIS" ]; then e=$(date -u +%F); else e=$(date -d "$BITIS" +%F); fi
+          n=0
           while [ "$(date -d "$d" +%s)" -le "$(date -d "$e" +%s)" ]; do
             y=${d:0:4}; m=${d:5:2}; g=${d:8:2}
             f="docs/arsiv/$d.xml"
             if [ ! -s "$f" ]; then
-              if curl -fsS --retry 2 -o /tmp/g.xml "https://www.tcmb.gov.tr/kurlar/$y$m/$g$m$y.xml" 2>/dev/null && grep -q "Tarih_Date" /tmp/g.xml; then
+              if curl -fsS --max-time 20 -o /tmp/g.xml "https://www.tcmb.gov.tr/kurlar/$y$m/$g$m$y.xml" 2>/dev/null && grep -q "Tarih_Date" /tmp/g.xml; then
                 cp /tmp/g.xml "$f"; echo "$d tamam"
               else
-                echo "$d yok (tatil/hafta sonu)"
+                echo "$d yok"
               fi
             fi
+            n=$((n+1))
+            if [ $((n % 100)) -eq 0 ]; then kaydet "$d" || true; fi
             d=$(date -d "$d + 1 day" +%F)
-            sleep 0.2
           done
-      - name: Kaydet
-        run: |
-          git config user.name "kur-bot"
-          git config user.email "kur-bot@users.noreply.github.com"
-          git add docs
-          git diff --cached --quiet || git commit -m "Geçmiş kurlar dolduruldu"
-          git push
+          kaydet "tamam"
